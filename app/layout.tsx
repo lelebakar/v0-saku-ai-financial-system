@@ -7,9 +7,14 @@ const _geist = Geist({ subsets: ["latin"] });
 const _geistMono = Geist_Mono({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: 'v0 App',
-  description: 'Created with v0',
+  title: 'SAKU - Digital CFO untuk UMKM',
+  description: 'Platform keuangan digital yang mudah digunakan untuk UMKM. Pantau arus kas, analisis margin, dan dapatkan insights bisnis otomatis.',
   generator: 'v0.app',
+  keywords: 'UMKM, keuangan, dashboard, analytics, laporan keuangan, arus kas',
+  openGraph: {
+    title: 'SAKU - Digital CFO untuk UMKM',
+    description: 'Solusi keuangan digital yang dirancang untuk pemilik UMKM tanpa background akuntansi.',
+  },
   icons: {
     icon: [
       {

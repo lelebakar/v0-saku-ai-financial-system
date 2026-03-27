@@ -1,16 +1,24 @@
-import { createClient } from '@supabase/supabase-js';
+import pkg from 'pg';
+const { Client } = pkg;
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+// Get connection string from environment
+let connectionString = process.env.POSTGRES_URL_NON_POOLING || process.env.POSTGRES_URL || process.env.DATABASE_URL;
 
-if (!supabaseUrl || !supabaseKey) {
-  console.error('[v0] Missing Supabase credentials');
-  console.log('[v0] NEXT_PUBLIC_SUPABASE_URL:', supabaseUrl ? 'set' : 'missing');
-  console.log('[v0] SUPABASE_SERVICE_ROLE_KEY:', supabaseKey ? 'set' : 'missing');
+if (!connectionString) {
+  console.error('[v0] Missing POSTGRES_URL or DATABASE_URL environment variable');
+  console.log('[v0] Available env vars:', Object.keys(process.env).filter(k => k.includes('POSTGRES') || k.includes('DATABASE')));
   process.exit(1);
 }
 
-const supabase = createClient(supabaseUrl, supabaseKey);
+// For development, allow self-signed certificates
+const sslConfig = connectionString.includes('localhost') ? false : {
+  rejectUnauthorized: false
+};
+
+const client = new Client({
+  connectionString: connectionString,
+  ssl: sslConfig
+});
 
 // SQL statements for database setup
 const setupSQL = `
@@ -206,6 +214,8 @@ CREATE POLICY "Users can view their own audit logs"
 // Execute setup
 async function setupDatabase() {
   try {
+    await client.connect();
+    console.log('[v0] Connected to database');
     console.log('[v0] Starting database setup...');
     
     // Split into individual statements and execute
@@ -218,23 +228,28 @@ async function setupDatabase() {
       const statement = statements[i] + ';';
       console.log(`[v0] Executing statement ${i + 1}/${statements.length}...`);
       
-      const { error } = await supabase.rpc('exec_sql', { sql: statement }).catch(err => ({
-        error: err
-      }));
-
-      if (error) {
+      try {
+        await client.query(statement);
+        console.log(`[v0] Statement ${i + 1} executed successfully`);
+      } catch (err) {
         // Some statements might fail if they already exist, which is okay
-        if (!error.message?.includes('already exists') && 
-            !error.message?.includes('duplicate')) {
-          console.warn(`[v0] Warning on statement ${i + 1}:`, error.message);
+        if (!err.message?.includes('already exists') && 
+            !err.message?.includes('duplicate key') &&
+            !err.message?.includes('Relation') &&
+            !err.message?.includes('already defined')) {
+          console.warn(`[v0] Warning on statement ${i + 1}:`, err.message);
+        } else {
+          console.log(`[v0] Statement ${i + 1} skipped (already exists)`);
         }
       }
     }
 
     console.log('[v0] Database setup completed!');
+    await client.end();
     process.exit(0);
   } catch (error) {
     console.error('[v0] Database setup failed:', error);
+    await client.end().catch(() => {});
     process.exit(1);
   }
 }
